@@ -1,0 +1,2 @@
+# 테스트용 PostgreSQL·Redis 컨테이너를 띄우고 연결 정보를 넣는다(support/TestcontainersInitializer).
+org.springframework.context.ApplicationContextInitializer=com.ssafy.backend.support.TestcontainersInitializer
