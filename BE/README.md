@@ -83,6 +83,12 @@ Docker만 켜 두면 된다. 테스트용 PostgreSQL·Redis는 Testcontainers가
 
 커버리지 리포트는 `build/reports/jacoco/test/html/index.html`에 생긴다.
 
+`ApiContractTest`는 FE가 쓰는 API 계약(경로·파라미터·요청/응답 스키마)이 `src/test/resources/contract/openapi.json`과 같은지 본다. Swagger 설명 문구는 비교하지 않는다. 실패하면 무엇이 바뀌었는지 메시지를 보고, 계약을 일부러 바꾼 경우(FE와 합의한 뒤)에만 스냅샷을 다시 만들어 같은 PR에 넣는다.
+
+```bash
+./gradlew test --tests '*.ApiContractTest' -Dcontract.update=true
+```
+
 ## 프로파일
 
 | 프로파일 | ddl-auto | actuator 노출 | 용도 |

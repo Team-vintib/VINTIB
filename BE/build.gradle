@@ -78,6 +78,9 @@ tasks.named('test') {
 
 	// 테스트가 끝나면 커버리지 리포트를 만든다.
 	finalizedBy tasks.named('jacocoTestReport')
+
+	// API 계약을 일부러 바꿨으면 -Dcontract.update=true 로 스냅샷을 다시 만든다(contract/ApiContractTest).
+	systemProperty 'contract.update', System.getProperty('contract.update', 'false')
 }
 
 // XML은 CI 요약용, HTML은 사람이 본다.
