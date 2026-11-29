@@ -7,6 +7,7 @@
 - **`/verify`가 통과해야 완료다**(Gradle 전체 빌드 + 테스트). 중간에는 `./gradlew compileJava compileTestJava`나 `./gradlew test --tests '...'`로 좁혀 돌려도 되지만, 커밋 전에는 전체를 돌린다.
 - **테스트 수가 줄면 안 된다.** 테스트를 지우거나 합쳤다면 커밋 메시지에 이유를 적는다.
 - 테스트용 PostgreSQL·Redis는 Testcontainers가 띄운다(`src/test/.../support/TestcontainersInitializer`, `META-INF/spring.factories`로 모든 스프링 컨텍스트에 붙는다). Docker만 켜 두면 되고, 테스트 클래스에 컨테이너 설정을 따로 붙이지 않는다. MinIO는 띄우지 않으므로 오브젝트 스토리지를 쓰는 로직은 Mockito로 검증한다.
+- **`ApiContractTest`가 실패하면 스냅샷을 다시 만들어 통과시키지 않는다.** 실패 메시지의 경로·필드가 의도한 변경인지 먼저 본다. 계약 변경은 FE와 합의한 뒤에만 `-Dcontract.update=true`로 `src/test/resources/contract/openapi.json`을 다시 만들고 같은 PR에서 리뷰한다(`README.md` 테스트 절).
 
 ## 테스트
 
