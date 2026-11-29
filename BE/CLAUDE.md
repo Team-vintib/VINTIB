@@ -6,7 +6,7 @@
 
 - **`/verify`가 통과해야 완료다**(Gradle 전체 빌드 + 테스트). 중간에는 `./gradlew compileJava compileTestJava`나 `./gradlew test --tests '...'`로 좁혀 돌려도 되지만, 커밋 전에는 전체를 돌린다.
 - **테스트 수가 줄면 안 된다.** 테스트를 지우거나 합쳤다면 커밋 메시지에 이유를 적는다.
-- 테스트는 로컬 PostgreSQL·Redis·MinIO가 필요하다(`@SpringBootTest`, `S3BucketInitializer`). 루트에서 `docker compose up -d postgres redis minio`. Testcontainers로 바꾸면 이 줄을 갱신한다.
+- 테스트용 PostgreSQL·Redis는 Testcontainers가 띄운다(`src/test/.../support/TestcontainersInitializer`, `META-INF/spring.factories`로 모든 스프링 컨텍스트에 붙는다). Docker만 켜 두면 되고, 테스트 클래스에 컨테이너 설정을 따로 붙이지 않는다. MinIO는 띄우지 않으므로 오브젝트 스토리지를 쓰는 로직은 Mockito로 검증한다.
 
 ## 테스트
 
