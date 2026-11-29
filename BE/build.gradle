@@ -1,5 +1,7 @@
 plugins {
 	id 'java'
+	// 테스트 커버리지 리포트(build/reports/jacoco). 문턱은 두지 않고 수치만 남긴다.
+	id 'jacoco'
 	id 'org.springframework.boot' version '4.1.0'
 	id 'io.spring.dependency-management' version '1.1.7'
 }
@@ -72,5 +74,17 @@ tasks.named('test') {
 		//    인증 실패인지 DB 이름 오류인지 구분할 수 없다. 진짜 원인(PSQLException)은
 		//    테스트 JVM 의 로그로만 나오므로 표준 출력을 빌드 로그로 넘긴다.
 		showStandardStreams = true
+	}
+
+	// 테스트가 끝나면 커버리지 리포트를 만든다.
+	finalizedBy tasks.named('jacocoTestReport')
+}
+
+// XML은 CI 요약용, HTML은 사람이 본다.
+tasks.named('jacocoTestReport') {
+	dependsOn tasks.named('test')
+	reports {
+		xml.required = true
+		html.required = true
 	}
 }
