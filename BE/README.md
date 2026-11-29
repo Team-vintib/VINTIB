@@ -73,6 +73,16 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 > [!WARNING]
 > 베이스 `docker-compose.yml`에는 호스트 포트를 절대 추가하지 않는다. Docker는 포트 publish 시 iptables를 직접 조작해 UFW를 우회하므로, PostgreSQL·Redis·FastAPI가 그대로 외부에 노출된다. 로컬용 포트는 `docker-compose.override.yml`에만 둔다.
 
+## 테스트
+
+Docker만 켜 두면 된다. 테스트용 PostgreSQL·Redis는 Testcontainers가 운영과 같은 이미지 버전으로 띄우고, 테스트가 끝나면 지운다. compose로 미리 띄울 것은 없다.
+
+```bash
+./gradlew build
+```
+
+커버리지 리포트는 `build/reports/jacoco/test/html/index.html`에 생긴다.
+
 ## 프로파일
 
 | 프로파일 | ddl-auto | actuator 노출 | 용도 |
