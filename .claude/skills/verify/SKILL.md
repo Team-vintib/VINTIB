@@ -5,7 +5,7 @@ description: Run the backend verification (full Gradle build with all tests) bef
 
 # BE 검증
 
-`BE/`를 바꿨다면 커밋 전에 이 순서로 실행하고, 전부 통과해야 완료로 본다. CI 워크플로가 생기면 그 테스트 잡과 이 절차를 같은 명령으로 맞춘다.
+`BE/`를 바꿨다면 커밋 전에 이 순서로 실행하고, 전부 통과해야 완료로 본다. PR을 열면 GitHub Actions(`.github/workflows/be-ci.yml`)가 같은 `./gradlew build`를 돈다(BE를 바꾸지 않은 PR은 빌드를 건너뛰고 통과). 두 곳의 명령을 같게 유지한다.
 
 ## 1. Docker
 
