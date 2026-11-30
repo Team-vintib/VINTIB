@@ -1,0 +1,128 @@
+# BE 빌드·테스트. 로컬 /verify와 같은 명령(./gradlew build)을 돈다.
+# 테스트용 PostgreSQL·Redis는 Testcontainers가 띄우므로 러너에 Docker만 있으면 된다.
+#
+# PR은 경로와 상관없이 항상 트리거한다. 이 검사를 브랜치 보호의 필수 검사로 걸면, 경로 필터로 건너뛴
+# 워크플로는 결과를 남기지 않아 FE·문서만 바꾼 PR이 "대기"에 묶여 머지할 수 없다. 그래서 잡 안에서
+# 바뀐 파일을 보고 BE 변경이 없으면 빌드를 건너뛰고 통과로 끝낸다.
+name: BE CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - 'BE/**'
+      - '.github/workflows/be-ci.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: be-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # 브랜치 보호의 필수 검사는 이 잡 이름으로 고른다. 다른 워크플로의 잡과 겹치지 않게 이름을 붙인다.
+  be-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # 운영 컨테이너와 같은 시간대(compose TZ, Dockerfile -Duser.timezone). 시각은 오프셋 없는 KST다.
+      TZ: Asia/Seoul
+    defaults:
+      run:
+        working-directory: BE
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # PR은 머지 커밋을 받는다. 부모(main 끝)와 비교하려고 한 단계 더 받는다.
+          fetch-depth: 2
+
+      - name: BE 변경 확인
+        id: changes
+        working-directory: .
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "be=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed="$(git diff --name-only HEAD^1 HEAD)"
+          printf '%s\n' "$changed"
+          if printf '%s\n' "$changed" | grep -qE '^(BE/|\.github/workflows/be-ci\.yml$)'; then
+            echo "be=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "be=false" >> "$GITHUB_OUTPUT"
+            echo "BE 변경이 없어 빌드를 건너뛰었다." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/setup-java@v4
+        if: steps.changes.outputs.be == 'true'
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.changes.outputs.be == 'true'
+
+      - name: 빌드·테스트
+        if: steps.changes.outputs.be == 'true'
+        run: ./gradlew build
+
+      - name: 테스트 수·커버리지 요약
+        if: always() && steps.changes.outputs.be == 'true'
+        shell: python
+        run: |
+          import glob, os, xml.etree.ElementTree as ET
+          lines = []
+          total = failed = skipped = 0
+          failures = []
+          for path in glob.glob("build/test-results/test/*.xml"):
+              suite = ET.parse(path).getroot()
+              total += int(suite.get("tests", 0))
+              skipped += int(suite.get("skipped", 0))
+              for case in suite.findall("testcase"):
+                  problem = case.find("failure")
+                  if problem is None:
+                      problem = case.find("error")
+                  if problem is not None:
+                      failed += 1
+                      raw = problem.get("message") or ""
+                      message = raw.splitlines()[0][:200].replace("|", "\\|") if raw else ""
+                      failures.append(f"| `{case.get('classname').rsplit('.', 1)[-1]}` | {case.get('name')} | {message} |")
+          if total == 0:
+              lines.append("테스트 결과 파일이 없다(빌드가 테스트 전에 멈췄다).")
+          else:
+              lines.append("| 실행 | 실패 | 건너뜀 |")
+              lines.append("| --- | --- | --- |")
+              lines.append(f"| {total} | {failed} | {skipped} |")
+          report = "build/reports/jacoco/test/jacocoTestReport.xml"
+          if os.path.exists(report):
+              counters = {c.get("type"): c for c in ET.parse(report).getroot().findall("counter")}
+              def pct(kind):
+                  c = counters[kind]
+                  covered, missed = int(c.get("covered")), int(c.get("missed"))
+                  return f"{100 * covered / (covered + missed):.1f}% ({covered:,} / {covered + missed:,})"
+              lines.append("")
+              lines.append(f"커버리지: 라인 {pct('LINE')} · 브랜치 {pct('BRANCH')}")
+          if failures:
+              lines.append("")
+              lines.append("| 클래스 | 테스트 | 메시지 |")
+              lines.append("| --- | --- | --- |")
+              lines.extend(failures[:30])
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+              out.write("## BE 테스트\n\n" + "\n".join(lines) + "\n")
+
+      - name: 테스트·커버리지 리포트 올리기
+        if: always() && steps.changes.outputs.be == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: be-test-reports
+          path: |
+            BE/build/reports/tests/test
+            BE/build/reports/jacoco/test
+            BE/build/test-results/test
+          retention-days: 14
+          if-no-files-found: ignore
