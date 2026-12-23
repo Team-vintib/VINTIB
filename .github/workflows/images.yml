@@ -1,0 +1,95 @@
+# 앱 이미지(backend·ai·frontend)를 빌드해 GHCR에 올린다. 서버가 직접 빌드하지 않고 받아 쓸 수 있게 한다.
+#
+#   ghcr.io/team-vintib/vintib-<이름>:<커밋 7자>   그 커밋의 이미지. 롤백은 이전 커밋의 태그로 한다
+#   ghcr.io/team-vintib/vintib-<이름>:main         main의 최신 이미지
+#
+# compose는 세 이미지를 IMAGE_TAG 하나로 가리킨다. 그래서 한 파트만 바뀌어도 셋을 모두 같은 태그로 올린다.
+# 바뀌지 않은 파트는 레이어 캐시로 끝난다.
+name: Images
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'BE/**'
+      - 'FE/**'
+      - 'AI/**'
+      - '.github/workflows/images.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+# 먼저 시작한 빌드가 나중에 끝나 :main을 옛 이미지로 덮지 않게 차례로 돈다. 도는 중인 빌드는 취소하지 않는다.
+# GitHub는 대기를 하나만 남기므로, 빌드 중에 여러 번 머지하면 가운데 커밋의 이미지는 없을 수 있다.
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  image-build:
+    name: image-build (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: backend
+            context: BE
+          - name: ai
+            context: AI
+          - name: frontend
+            context: FE
+    env:
+      IMAGE: ghcr.io/team-vintib/vintib-${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # 다른 브랜치에서 수동으로 돌리면 커밋 태그만 붙이고 :main은 건드리지 않는다.
+      - name: 태그 정하기
+        id: tags
+        run: |
+          {
+            echo "list<<EOF"
+            echo "$IMAGE:${GITHUB_SHA::7}"
+            if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+              echo "$IMAGE:main"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: 빌드·올리기
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.tags.outputs.list }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,scope=${{ matrix.name }},mode=max
+          provenance: false
+
+      - name: 주소와 크기 요약
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          size="$(docker buildx imagetools inspect --raw "$IMAGE@$DIGEST" | jq '[.config.size, .layers[].size] | add / 1000000 | round')"
+          {
+            echo "| 이미지 | digest | 내려받는 크기 |"
+            echo "| --- | --- | --- |"
+            echo "| \`$IMAGE:${GITHUB_SHA::7}\` | \`$DIGEST\` | ${size}MB |"
+          } >> "$GITHUB_STEP_SUMMARY"
