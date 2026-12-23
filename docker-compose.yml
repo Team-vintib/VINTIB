@@ -8,10 +8,13 @@
 #             → docker-compose.override.yml 이 자동 병합되어 개발용 포트가 열린다.
 # EC2 운영  : docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 #             → override 를 타지 않도록 반드시 -f 를 명시한다.
+#
+# 외부 이미지는 GHCR(ghcr.io/team-vintib)에 복사해 둔 것을 digest로 고정해 쓴다.
+# 원본이 배포를 멈춰도 같은 이미지를 받기 위해서다. 올리는 법·버전 바꾸는 법: infra/images/README.md
 
 services:
   postgres:
-    image: postgres:18-alpine
+    image: ghcr.io/team-vintib/postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     container_name: vintib-postgres
     restart: unless-stopped
     # pg_stat_statements: 쿼리별 호출 수·누적 시간 집계. 처음 한 번 DB 에서 CREATE EXTENSION 이 더 필요하다.
@@ -48,7 +51,7 @@ services:
     # AI 전용 벡터 저장소(가격 책정·품질 검수·추천 임베딩). BE가 쓰는 위 postgres와는 완전히
     # 별개 인스턴스다 — 공유 스키마(schema.sql)를 건드리지 않으려고 분리했다(AI/docs/infra-architecture.md §3.6).
     # 순정 postgres 이미지엔 pgvector 확장이 없어 이 전용 이미지를 쓴다.
-    image: pgvector/pgvector:pg18
+    image: ghcr.io/team-vintib/pgvector:pg18@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d
     container_name: vintib-postgres-vector
     restart: unless-stopped
     environment:
@@ -69,7 +72,7 @@ services:
       retries: 10
 
   redis:
-    image: redis:8.8-alpine
+    image: ghcr.io/team-vintib/redis:8.8-alpine@sha256:4b830f6ad71812b89ad3b7763b41db50258020b466deed3be33cfd60b40a0180
     container_name: vintib-redis
     restart: unless-stopped
     # noeviction 필수 — 입찰 분산락·포인트 보류 상태가 메모리 압박으로 유실되면 안 된다.
@@ -98,7 +101,7 @@ services:
   minio:
     # 다른 서비스와 같은 이유로 버전을 고정한다. latest 를 따라가면 운영 재배포 때
     # 볼륨 포맷이나 정책 API 가 바뀌어도 알아채지 못한다.
-    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
+    image: ghcr.io/team-vintib/minio:RELEASE.2025-09-07T16-13-09Z@sha256:a1a8bd4ac40ad7881a245bab97323e18f971e4d4cba2c2007ec1bedd21cbaba2
     container_name: vintib-minio
     restart: unless-stopped
     environment:
@@ -126,7 +129,7 @@ services:
   #    OpenVidu v3 는 LiveKit 기반이라 미디어 코어만 올려도 클라이언트(livekit-client)·
   #    서버 SDK·room 개념이 전부 동일하다. 자세한 판단은 infra/docs/ec2.md 참고.
   livekit:
-    image: livekit/livekit-server:v1.9.1
+    image: ghcr.io/team-vintib/livekit-server:v1.9.1@sha256:c039a1bfa154c8479ac369c380665638e92a7e9531e69664549c0c0d3eb65e63
     container_name: vintib-livekit
     restart: unless-stopped
     command: ["--config", "/etc/livekit.yaml"]
